@@ -20,7 +20,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY --chown=appuser:appuser src/ ./src/
 COPY --chown=appuser:appuser bin/ ./bin/
 COPY --chown=appuser:appuser alembic.ini ./
-COPY --chown=appuser:appuser migrations/ ./migrations/
+COPY --chown=appuser:appuser alembic/ ./alembic/
 
 RUN uv sync --frozen --no-dev
 
