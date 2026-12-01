@@ -24,4 +24,4 @@ COPY --chown=appuser:appuser alembic/ ./alembic/
 
 RUN uv sync --frozen --no-dev
 
-CMD ["sh", "-c", "uv run --no-sync alembic upgrade head && exec uv run --no-sync python bin/app.py"]
+CMD ["sh", "-c", "uv run --no-sync alembic upgrade head && exec uv run --no-sync python bin/api.py"]
