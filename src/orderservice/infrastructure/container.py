@@ -1,0 +1,77 @@
+from collections.abc import AsyncIterator
+
+import httpx
+from dependency_injector import containers, providers
+from sqlalchemy import URL
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+
+from orderservice.infrastructure.http.item_client import HttpItemClient
+from orderservice.infrastructure.persistence.uow import UnitOfWork
+
+
+async def _init_engine(
+    username: str,
+    password: str,
+    host: str,
+    port: int,
+    database: str,
+) -> AsyncIterator[AsyncEngine]:
+    url = URL.create(
+        drivername="postgresql+asyncpg",
+        username=username,
+        password=password,
+        host=host,
+        port=port,
+        database=database,
+    )
+    engine = create_async_engine(url)
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+
+
+async def _init_http_client(base_url: str) -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(base_url=base_url) as client:
+        yield client
+
+
+class InfrastructureContainer(containers.DeclarativeContainer):
+    config = providers.Configuration()
+
+    db_engine = providers.Resource(
+        _init_engine,
+        username=config.POSTGRES_USERNAME,
+        password=config.POSTGRES_PASSWORD,
+        host=config.POSTGRES_HOST,
+        port=config.POSTGRES_PORT.as_int(),
+        database=config.POSTGRES_DATABASE_NAME,
+    )
+
+    session_factory = providers.Singleton(
+        async_sessionmaker,
+        bind=db_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+    uow = providers.Factory(
+        UnitOfWork,
+        session_factory=session_factory,
+    )
+
+    http_client = providers.Resource(
+        _init_http_client,
+        base_url=config.EXTERNAL_API_URL,
+    )
+
+    item_gateway = providers.Factory(
+        HttpItemClient,
+        client=http_client,
+        api_key=config.EXTERNAL_API_KEY,
+    )
