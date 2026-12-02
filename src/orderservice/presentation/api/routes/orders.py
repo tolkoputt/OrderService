@@ -34,7 +34,15 @@ async def create_order(
             item_id=data.item_id,
             idempotency_key=data.idempotency_key,
         )
-        return OrderResponse(*order)
+        return OrderResponse(
+            id=order.id,
+            user_id=order.user_id,
+            quantity=order.quantity,
+            item_id=order.item_id,
+            status=order.status,
+            created_at=order.created_at,
+            updated_at=order.updated_at,
+        )
     except NotAvailableItem:
         raise HTTPException(status_code=400, detail="Not available item")
 
@@ -49,6 +57,14 @@ async def get_order(
 ) -> OrderResponse:
     try:
         order = await use_case(order_id=order_id)
-        return OrderResponse(*order)
+        return OrderResponse(
+            id=order.id,
+            user_id=order.user_id,
+            quantity=order.quantity,
+            item_id=order.item_id,
+            status=order.status,
+            created_at=order.created_at,
+            updated_at=order.updated_at,
+        )
     except OrderNotFound:
         raise HTTPException(status_code=404, detail="Order not found")

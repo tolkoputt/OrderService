@@ -1,6 +1,9 @@
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel
+
+from orderservice.domain.entities.enums import OrderStatus
 
 
 class OrderRequest(BaseModel):
@@ -10,4 +13,11 @@ class OrderRequest(BaseModel):
     idempotency_key: str
 
 
-class OrderResponse(BaseModel): ...
+class OrderResponse(BaseModel):
+    id: UUID
+    user_id: str
+    quantity: int
+    item_id: UUID
+    status: OrderStatus
+    created_at: datetime
+    updated_at: datetime

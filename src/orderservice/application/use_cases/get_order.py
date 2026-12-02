@@ -9,11 +9,11 @@ class GetOrderUseCase:
     def __init__(self, uow: UnitOfWork):
         self._uow = uow
 
-    async def __call__(self, order_id: UUID) -> Order | None:
+    async def __call__(self, order_id: UUID) -> Order:
 
         async with self._uow() as uow:
             order = await uow.orders.get(order_id)
             await uow.commit()
-            if order is not None:
+            if order:
                 return order
             raise OrderNotFound
