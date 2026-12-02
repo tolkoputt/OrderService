@@ -38,11 +38,12 @@ class OrderRepository:
             return self._to_entity(check_idemp)
         return None
 
-    async def create(self, order: Order) -> Order:
+    async def create(self, order: Order, idemp_key: str) -> Order:
         stmt = (
             insert(OrderModel)
             .values(
                 id=order.id,
+                idemp_key=idemp_key,
                 user_id=order.user_id,
                 quantity=order.quantity,
                 item_id=order.item_id,

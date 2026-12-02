@@ -39,7 +39,7 @@ class CreateOrderUseCase:
             raise NotAvailableItem
 
         async with self._uow() as uow:
-            await uow.orders.create(order)
+            await uow.orders.create(order, idempotency_key)
 
             await uow.commit()
             return order
