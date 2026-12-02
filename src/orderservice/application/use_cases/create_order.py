@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from orderservice.application.ports.item_gateway import ItemGateway
 from orderservice.application.ports.uow import UnitOfWork
@@ -14,11 +14,15 @@ class CreateOrderUseCase:
         self._item_gateway = item_gateway
 
     async def __call__(
-        self, user_id: str, quantity: int, item_id: UUID, idempotency_key: UUID
+        self, user_id: str, quantity: int, item_id: UUID, idempotency_key: str
     ) -> Order:
+        async with self._uow() as uow:
+            res = await uow.orders.check_idemp(idemp_key=idempotency_key)
+            if res:
+                return res
 
         order = Order(
-            id=idempotency_key,
+            id=uuid4(),
             user_id=user_id,
             quantity=quantity,
             item_id=item_id,

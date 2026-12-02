@@ -30,6 +30,14 @@ class OrderRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def check_idemp(self, idemp_key: str) -> Order | None:
+        stmt = select(OrderModel).where(OrderModel.idemp_key == idemp_key)
+        result = await self._session.execute(stmt)
+        check_idemp = result.scalar_one_or_none()
+        if check_idemp:
+            return self._to_entity(check_idemp)
+        return None
+
     async def create(self, order: Order) -> Order:
         stmt = (
             insert(OrderModel)
