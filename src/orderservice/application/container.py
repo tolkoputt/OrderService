@@ -12,7 +12,7 @@ class UseCasesContainer(containers.DeclarativeContainer):
         CreateOrderUseCase,
         uow=infra.uow,
         item_gateway=infra.item_gateway,
-        payment_gateway=infra.payment_gateway
+        payment_gateway=infra.payment_gateway,
     )
 
     get_order = providers.Factory(GetOrderUseCase, uow=infra.uow)
