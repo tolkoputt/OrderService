@@ -21,3 +21,11 @@ class OrderResponse(BaseModel):
     status: OrderStatus
     created_at: datetime
     updated_at: datetime
+
+
+class PaymentCallbackRequest(BaseModel):
+    payment_id: UUID
+    order_id: UUID
+    status: str
+    amount: str
+    error_message: str

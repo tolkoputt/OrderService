@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from orderservice.infrastructure.http.item_client import HttpItemClient
+from orderservice.infrastructure.http.payment_client import HttpPaymentClient
 from orderservice.infrastructure.persistence.uow import UnitOfWork
 
 
@@ -74,4 +75,11 @@ class InfrastructureContainer(containers.DeclarativeContainer):
         HttpItemClient,
         client=http_client,
         api_key=config.EXTERNAL_API_KEY,
+    )
+
+    payment_gateway = providers.Factory(
+        HttpPaymentClient,
+        client=http_client,
+        api_key=config.EXTERNAL_API_KEY,
+        kube_url=config.KUBE_URL,
     )

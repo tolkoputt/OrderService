@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     EXTERNAL_API_KEY: str = Field(..., description="API key for external service")
     EXTERNAL_API_URL: str = Field(..., description="External API base URL")
 
+    KUBE_URL: str = Field(..., description="Service URL")
+
     model_config = SettingsConfigDict(
         env_file=os.getenv("ENV_FILE", ".env"),
         env_file_encoding="utf-8",

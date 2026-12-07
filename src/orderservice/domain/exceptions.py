@@ -14,5 +14,9 @@ class ItemClientError(Exception):
     """Item client error"""
 
 
+class PaymentClientError(Exception):
+    """Item client error"""
+
+
 class OrderNotFound(Exception):
     """Order not found"""

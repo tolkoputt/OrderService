@@ -73,3 +73,11 @@ class OrderRepository:
         if res is not None:
             return self._to_entity(res)
         return None
+
+    async def change_status(self, order: Order):
+        db_order = await self._session.get(OrderModel, order.id)
+
+        if not db_order:
+            raise ValueError(f"Order {order.id} not found")
+
+        db_order.status = order.status

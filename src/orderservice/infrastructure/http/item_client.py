@@ -2,28 +2,24 @@ from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
 import httpx
+from fastapi import HTTPException
 
 from orderservice.domain.entities.item import Item
 from orderservice.domain.exceptions import ItemClientError
+from orderservice.infrastructure.http.base_client import BaseClient
 
 
 class HttpItemClient:
     def __init__(self, client: httpx.AsyncClient, api_key: str):
-        self._client = client
+        self._client = BaseClient(client, api_key)
         self._api_key = api_key
 
-    async def _request(self, method: str, url: str, **kwargs) -> dict:
-        try:
-            response = await self._client.request(
-                method, url, headers={"X-API-Key": self._api_key}, **kwargs
-            )
-            response.raise_for_status()
-            return response.json()
-        except httpx.HTTPError as e:
-            raise ItemClientError(str(e)) from e
-
     async def get(self, item_id: UUID) -> Item:
-        resp = await self._request("GET", f"/api/catalog/items/{item_id}")
+        try:
+            resp = await self._client.request("GET", f"/api/catalog/items/{item_id}")
+        except HTTPException as e:
+            raise ItemClientError(str(e))
+
         raw_id = resp.get("id")
         name = resp.get("name")
         price = resp.get("price")
