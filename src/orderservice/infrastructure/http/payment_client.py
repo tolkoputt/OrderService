@@ -17,7 +17,7 @@ class HttpPaymentClient:
         try:
             await self._client.request(
                 "POST",
-                "/api/notifications",
+                "/api/payments",
                 json={
                     "order_id": str(order_id),
                     "amount": str(amount),
