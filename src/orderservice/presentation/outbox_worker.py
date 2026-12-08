@@ -1,9 +1,6 @@
 import asyncio
 import logging
 
-from dependency_injector.wiring import Provide, inject
-
-from orderservice.container import ApplicationContainer
 from orderservice.infrastructure.messaging.kafka_producer import KafkaProducer
 from orderservice.infrastructure.persistence.uow import UnitOfWork
 
@@ -11,13 +8,10 @@ logger = logging.getLogger(__name__)
 
 
 class ProcessOutboxEventsUseCase:
-    @inject
     def __init__(
         self,
-        unit_of_work: UnitOfWork = Provide[ApplicationContainer.infra.uow],
-        kafka_producer: KafkaProducer = Provide[
-            ApplicationContainer.infra.kafka_producer
-        ],
+        unit_of_work: UnitOfWork,
+        kafka_producer: KafkaProducer,
         batch_size: int = 100,
     ):
         self._unit_of_work = unit_of_work
