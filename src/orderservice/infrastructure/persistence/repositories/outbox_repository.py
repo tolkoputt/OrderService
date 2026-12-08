@@ -28,10 +28,10 @@ class OutBoxRepository:
                 id=idemp_key,
                 payload={
                     "event_type": "order.paid",
-                    "order_id": order.id,
-                    "item_id": order.item_id,
+                    "order_id": str(order.id),
+                    "item_id": str(order.item_id),
                     "quantity": order.quantity,
-                    "idempotency_key": idemp_key,
+                    "idempotency_key": str(idemp_key),
                 },
                 status=OutBoxStatus.PENDING,
                 created_at=datetime.now(UTC),
