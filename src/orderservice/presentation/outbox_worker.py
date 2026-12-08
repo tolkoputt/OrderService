@@ -56,8 +56,6 @@ async def outbox_worker(
         except asyncio.CancelledError:
             logger.info("Outbox worker cancelled")
             break
-        except Exception as e:
-            logger.exception("Error in outbox worker: %s", e)
 
         if stop_event and stop_event.is_set():
             logger.info("Outbox worker stopping")
