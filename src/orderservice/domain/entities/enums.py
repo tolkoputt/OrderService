@@ -6,3 +6,8 @@ class OrderStatus(StrEnum):
     PAID = "PAID"
     SHIPPED = "SHIPPED"
     CANCELLED = "CANCELLED"
+
+
+class OutBoxStatus(StrEnum):
+    PENDING = "PENDING"
+    SENT = "SENT"

@@ -3,12 +3,16 @@ from typing import Protocol
 
 from orderservice.application.ports.repositories import (
     OrderRepository,
+    OutBoxRepository,
 )
 
 
 class UnitOfWorkImplementation(Protocol):
     @property
     def orders(self) -> OrderRepository: ...
+
+    @property
+    def outbox(self) -> OutBoxRepository: ...
 
     async def commit(self) -> None: ...
 

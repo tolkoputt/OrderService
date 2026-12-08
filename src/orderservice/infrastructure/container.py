@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
 import httpx
+from aiokafka import AIOKafkaProducer
 from dependency_injector import containers, providers
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import (
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import (
 
 from orderservice.infrastructure.http.item_client import HttpItemClient
 from orderservice.infrastructure.http.payment_client import HttpPaymentClient
+from orderservice.infrastructure.messaging.kafka_producer import KafkaProducer
 from orderservice.infrastructure.persistence.uow import UnitOfWork
 
 
@@ -40,6 +42,25 @@ async def _init_engine(
 async def _init_http_client(base_url: str) -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(base_url=base_url) as client:
         yield client
+
+
+async def _init_kafka_producer(bootstrap_servers: str) -> AIOKafkaProducer:
+    return AIOKafkaProducer(
+        bootstrap_servers=bootstrap_servers,
+        acks=1,
+        max_batch_size=16384,
+        linger_ms=10,
+        compression_type="gzip",
+    )
+
+
+async def _kafka_producer_resource(kafka_producer: AIOKafkaProducer):
+    producer = KafkaProducer(kafka_producer)
+    await producer.start()
+    try:
+        yield producer
+    finally:
+        await producer.stop()
 
 
 class InfrastructureContainer(containers.DeclarativeContainer):
@@ -82,4 +103,13 @@ class InfrastructureContainer(containers.DeclarativeContainer):
         client=http_client,
         api_key=config.EXTERNAL_API_KEY,
         kube_url=config.KUBE_URL,
+    )
+
+    init_producer = providers.Factory(
+        _init_kafka_producer, bootstrap_servers=config.KAFKA_BOOTSTRAP_SERVERS
+    )
+
+    kafka_producer = providers.Resource(
+        _kafka_producer_resource,
+        kafka_producer=init_producer,
     )

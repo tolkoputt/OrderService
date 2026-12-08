@@ -23,4 +23,5 @@ class PaymentOrderUseCase:
 
         async with self._uow() as uow:
             await uow.orders.change_status(order)
+            await uow.outbox.send(order)
             await uow.commit()

@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     KUBE_URL: str = Field(..., description="Service URL")
 
+    KAFKA_BOOTSTRAP_SERVERS: str = Field(..., description="Kafka bootstrap server")
+
     model_config = SettingsConfigDict(
         env_file=os.getenv("ENV_FILE", ".env"),
         env_file_encoding="utf-8",

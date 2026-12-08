@@ -1,0 +1,62 @@
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import Row, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from orderservice.domain.entities.enums import OutBoxStatus
+from orderservice.domain.entities.order import Order
+from orderservice.domain.entities.outbox import OutBoxEvent
+from orderservice.infrastructure.persistence.models import OutBoxModel
+
+
+class OutBoxRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    def _construct(self, row: Row[OutBoxModel]) -> OutBoxEvent:
+        return OutBoxEvent(
+            id=row.id, payload=row.payload, status=row.status, created_at=row.created_at
+        )
+
+    async def send(self, order: Order) -> None:
+        idemp_key = uuid4()
+        stmt = (
+            insert(OutBoxModel)
+            .values(
+                id=idemp_key,
+                payload={
+                    "event_type": "order.paid",
+                    "order_id": order.id,
+                    "item_id": order.item_id,
+                    "quantity": order.quantity,
+                    "idempotency_key": idemp_key,
+                },
+                status=OutBoxStatus.PENDING,
+                created_at=datetime.now(UTC),
+            )
+            .on_conflict_do_nothing(index_elements=[OutBoxModel.id])
+            .returning(OutBoxModel)
+        )
+
+        await self._session.execute(stmt)
+
+    async def get_pending_events(self, limit: int = 100) -> list[OutBoxEvent]:
+        stmt = (
+            select(OutBoxModel)
+            .where(OutBoxModel.status == OutBoxStatus.PENDING)
+            .order_by(OutBoxModel.created_at)
+            .limit(limit)
+        )
+        result = await self._session.execute(stmt)
+        rows = result.fetchall()
+        return [self._construct(row) for row in rows]
+
+    async def mark_as_sent(self, event_id: UUID) -> None:
+        db_event = await self._session.get(OutBoxModel, event_id)
+
+        if not db_event:
+            raise ValueError(f"Event {event_id} not found")
+
+        db_event.status = OutBoxStatus.SENT

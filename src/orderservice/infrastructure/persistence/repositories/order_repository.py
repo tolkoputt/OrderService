@@ -38,7 +38,7 @@ class OrderRepository:
             return self._to_entity(check_idemp)
         return None
 
-    async def create(self, order: Order, idemp_key: str) -> Order:
+    async def create(self, order: Order, idemp_key: str) -> None:
         stmt = (
             insert(OrderModel)
             .values(
@@ -55,18 +55,7 @@ class OrderRepository:
             .returning(OrderModel)
         )
 
-        result = await self._session.execute(stmt)
-        created_model = result.scalar_one_or_none()
-
-        if created_model is not None:
-            return self._to_entity(created_model)
-
-        existing_model = await self._get_model_by_id(order.id)
-        if existing_model is None:
-            msg = f"Order {order.id} not found after conflict"
-            raise RuntimeError(msg)
-
-        return self._to_entity(existing_model)
+        await self._session.execute(stmt)
 
     async def get(self, order_id: UUID) -> Order | None:
         res = await self._get_model_by_id(order_id)

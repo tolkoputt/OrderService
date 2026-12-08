@@ -5,6 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from orderservice.infrastructure.persistence.repositories.order_repository import (
     OrderRepository,
 )
+from orderservice.infrastructure.persistence.repositories.outbox_repository import (
+    OutBoxRepository,
+)
 
 
 class UnitOfWork:
@@ -26,10 +29,15 @@ class _UnitOfWorkImplementation:
     def __init__(self, session: AsyncSession):
         self._session = session
         self._order_repo = OrderRepository(session)
+        self._outbox_repo = OutBoxRepository(session)
 
     @property
     def orders(self) -> OrderRepository:
         return self._order_repo
+
+    @property
+    def outbox(self) -> OutBoxRepository:
+        return self._outbox_repo
 
     async def commit(self):
         await self._session.commit()

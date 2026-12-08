@@ -56,6 +56,7 @@ class CreateOrderUseCase:
 
         async with self._uow() as uow:
             await uow.orders.create(order, idempotency_key)
+            await uow.outbox.send(order)
             await uow.commit()
 
         return order
