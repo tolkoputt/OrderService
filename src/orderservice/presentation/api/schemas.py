@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from orderservice.domain.entities.enums import OrderStatus
 
@@ -28,4 +28,6 @@ class PaymentCallbackRequest(BaseModel):
     order_id: UUID
     status: str
     amount: str
-    error_message: str
+    error_message: str | None = Field(...)
+
+    model_config = ConfigDict(extra="ignore")

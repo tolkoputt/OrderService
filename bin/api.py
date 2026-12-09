@@ -1,6 +1,15 @@
+import logging
+import sys
+
 import uvicorn
 
 from orderservice.fastapi import create_app
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    stream=sys.stdout,
+)
 
 app = create_app()
 

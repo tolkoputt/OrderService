@@ -3,11 +3,11 @@ from typing import Annotated
 from uuid import UUID
 
 from dependency_injector.wiring import Provide, inject
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
+from orderservice.application.ports.payment_order import PaymentOrderHandler
 from orderservice.application.use_cases.create_order import CreateOrderUseCase
 from orderservice.application.use_cases.get_order import GetOrderUseCase
-from orderservice.application.use_cases.payment_order import PaymentOrderUseCase
 from orderservice.container import ApplicationContainer
 from orderservice.domain.exceptions import (
     InvalidPaymentStatus,
@@ -96,10 +96,10 @@ async def get_order(
 async def payment_callback(
     data: PaymentCallbackRequest,
     use_case: Annotated[
-        PaymentOrderUseCase,
+        PaymentOrderHandler,
         Depends(Provide[ApplicationContainer.use_cases.payment_order]),
     ],
-):
+) -> Response:
     try:
         await use_case(order_id=data.order_id, payment_status=data.status)
     except OrderNotFound as error:
@@ -110,3 +110,4 @@ async def payment_callback(
         raise HTTPException(
             status_code=409, detail="Invalid order status transition"
         ) from error
+    return Response(status_code=status.HTTP_200_OK)

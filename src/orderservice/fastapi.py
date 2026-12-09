@@ -4,7 +4,10 @@ from collections.abc import Awaitable
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from orderservice.container import ApplicationContainer
 from orderservice.presentation.api.routes import orders
@@ -16,6 +19,33 @@ from orderservice.presentation.outbox_worker import outbox_worker
 from orderservice.settings import Settings
 
 logger = logging.getLogger(__name__)
+
+
+async def request_validation_exception_handler(
+    request: Request,
+    error: Exception,
+) -> JSONResponse:
+    if not isinstance(error, RequestValidationError):
+        raise error
+
+    issues = [
+        {
+            "location": ".".join(str(part) for part in item["loc"]),
+            "message": item["msg"],
+            "type": item["type"],
+        }
+        for item in error.errors()
+    ]
+    logger.warning(
+        "Request validation failed method=%s path=%s issues=%s",
+        request.method,
+        request.url.path,
+        issues,
+    )
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(error.errors())},
+    )
 
 
 def create_app() -> FastAPI:
@@ -77,6 +107,10 @@ def create_app() -> FastAPI:
 
     app = FastAPI()
     app.state.container = container
+    app.add_exception_handler(
+        RequestValidationError,
+        request_validation_exception_handler,
+    )
 
     app.include_router(orders.router)
 
