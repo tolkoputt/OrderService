@@ -3,8 +3,13 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from orderservice.domain.entities.enums import InboxStatus, OrderStatus
+from orderservice.domain.entities.enums import (
+    InboxStatus,
+    NotificationStatus,
+    OrderStatus,
+)
 from orderservice.domain.entities.inbox import InboxEvent
+from orderservice.domain.entities.notification import OrderNotification
 from orderservice.domain.entities.order import Order
 
 
@@ -89,16 +94,86 @@ class FakeInboxRepository:
         return event
 
 
+class FakeNotificationRepository:
+    def __init__(
+        self, pending_notifications: list[OrderNotification] | None = None
+    ) -> None:
+        self.notifications = pending_notifications or []
+        self.keys = {event.idempotency_key for event in self.notifications}
+
+    async def enqueue(
+        self,
+        order_id: UUID,
+        status: OrderStatus,
+        message: str,
+        idempotency_key: str,
+    ) -> None:
+        if idempotency_key in self.keys:
+            return
+        self.keys.add(idempotency_key)
+        self.notifications.append(
+            OrderNotification(
+                id=uuid4(),
+                order_id=order_id,
+                status=status,
+                message=message,
+                idempotency_key=idempotency_key,
+                delivery_status=NotificationStatus.PENDING,
+                attempt_count=0,
+                last_error=None,
+                created_at=datetime.now(UTC),
+            )
+        )
+
+    async def get_pending(self, limit: int = 100) -> list[OrderNotification]:
+        pending = [
+            event
+            for event in self.notifications
+            if event.delivery_status == NotificationStatus.PENDING
+        ]
+        return pending[:limit]
+
+    async def get_pending_for_update(
+        self, notification_id: UUID
+    ) -> OrderNotification | None:
+        return next(
+            (
+                event
+                for event in self.notifications
+                if event.id == notification_id
+                and event.delivery_status == NotificationStatus.PENDING
+            ),
+            None,
+        )
+
+    async def mark_as_sent(self, notification_id: UUID) -> None:
+        notification = self._find_notification(notification_id)
+        notification.delivery_status = NotificationStatus.SENT
+        notification.last_error = None
+
+    async def record_failure(self, notification_id: UUID, error: str) -> None:
+        notification = self._find_notification(notification_id)
+        notification.attempt_count += 1
+        notification.last_error = error
+
+    def _find_notification(self, notification_id: UUID) -> OrderNotification:
+        return next(
+            event for event in self.notifications if event.id == notification_id
+        )
+
+
 class FakeUnitOfWork:
     def __init__(
         self,
         orders: FakeOrderRepository | None = None,
         outbox: FakeOutboxRepository | None = None,
         inbox: FakeInboxRepository | None = None,
+        notifications: FakeNotificationRepository | None = None,
     ) -> None:
         self.orders = orders or FakeOrderRepository()
         self.outbox = outbox or FakeOutboxRepository()
         self.inbox = inbox or FakeInboxRepository()
+        self.notifications = notifications or FakeNotificationRepository()
         self.commit_count = 0
 
     @asynccontextmanager

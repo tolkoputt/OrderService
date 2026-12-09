@@ -3,6 +3,7 @@ from typing import Protocol
 
 from orderservice.application.ports.repositories import (
     InboxRepository,
+    NotificationRepository,
     OrderRepository,
     OutBoxRepository,
 )
@@ -17,6 +18,9 @@ class UnitOfWorkImplementation(Protocol):
 
     @property
     def inbox(self) -> InboxRepository: ...
+
+    @property
+    def notifications(self) -> NotificationRepository: ...
 
     async def commit(self) -> None: ...
 

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from orderservice.infrastructure.http.item_client import HttpItemClient
+from orderservice.infrastructure.http.notifications_client import NotificationsClient
 from orderservice.infrastructure.http.payment_client import HttpPaymentClient
 from orderservice.infrastructure.messaging.kafka_consumer import (
     SHIPPING_EVENTS_TOPIC,
@@ -44,7 +45,7 @@ async def _init_engine(
 
 
 async def _init_http_client(base_url: str) -> AsyncIterator[httpx.AsyncClient]:
-    async with httpx.AsyncClient(base_url=base_url) as client:
+    async with httpx.AsyncClient(base_url=base_url, timeout=10.0) as client:
         yield client
 
 
@@ -126,6 +127,12 @@ class InfrastructureContainer(containers.DeclarativeContainer):
         client=http_client,
         api_key=config.EXTERNAL_API_KEY,
         kube_url=config.KUBE_URL,
+    )
+
+    notification_sender = providers.Factory(
+        NotificationsClient,
+        client=http_client,
+        api_key=config.EXTERNAL_API_KEY,
     )
 
     init_producer = providers.Factory(

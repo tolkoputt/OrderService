@@ -5,6 +5,10 @@ from uuid import UUID
 
 from orderservice.application.ports.messaging import KafkaMessage, MessageConsumer
 from orderservice.application.ports.uow import UnitOfWork
+from orderservice.application.use_cases.notification_messages import (
+    enqueue_order_status_notification,
+    normalize_cancellation_reason,
+)
 from orderservice.domain.exceptions import InvalidStatusTransitionError
 
 logger = logging.getLogger(__name__)
@@ -50,14 +54,13 @@ class StoreKafkaMessageUseCase:
             )
             await uow.commit()
 
-        await self._kafka_consumer.commit(message)
         logger.info(
-            "Stored Kafka message in inbox and committed offset "
-            "topic=%s partition=%d offset=%d",
+            "Persisted Kafka message in inbox topic=%s partition=%d offset=%d",
             message.topic,
             message.partition,
             message.offset,
         )
+        await self._kafka_consumer.commit(message)
 
     async def __call__(self) -> None:
         await self.process(await self.receive())
@@ -125,6 +128,11 @@ class ProcessInboxEventsUseCase:
                         continue
 
                     await uow.orders.change_status(order)
+                    await enqueue_order_status_notification(
+                        uow.notifications,
+                        order,
+                        normalize_cancellation_reason(event.payload.get("reason")),
+                    )
                     await uow.inbox.mark_as_processed(event.id)
                     await uow.commit()
                     logger.info(

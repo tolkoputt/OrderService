@@ -28,3 +28,7 @@ class InvalidPaymentStatus(ValueError):
 
 class InvalidItemError(ValueError):
     """Invalid item data violates catalog invariants."""
+
+
+class NotificationServiceError(Exception):
+    """Notification service rejected or could not receive a notification."""

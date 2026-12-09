@@ -5,6 +5,9 @@ from orderservice.application.use_cases.inbox import (
     ProcessInboxEventsUseCase,
     StoreKafkaMessageUseCase,
 )
+from orderservice.application.use_cases.notifications import (
+    ProcessPendingNotificationsUseCase,
+)
 from orderservice.application.use_cases.outbox import ProcessOutboxEventsUseCase
 from orderservice.infrastructure.container import InfrastructureContainer
 
@@ -41,4 +44,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
     process_inbox_events_use_case = providers.Factory(
         ProcessInboxEventsUseCase,
         unit_of_work=infra.uow,
+    )
+
+    process_pending_notifications_use_case = providers.Factory(
+        ProcessPendingNotificationsUseCase,
+        unit_of_work=infra.uow,
+        notification_sender=infra.notification_sender,
     )

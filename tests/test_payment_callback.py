@@ -71,7 +71,14 @@ def test_payment_callback_returns_200_and_processes_both_outcomes(
             def __init__(self) -> None:
                 self.call: tuple[object, str] | None = None
 
-            async def __call__(self, *, order_id: UUID, payment_status: str) -> None:
+            async def __call__(
+                self,
+                *,
+                order_id: UUID,
+                payment_status: str,
+                cancellation_reason: str | None = None,
+            ) -> None:
+                del cancellation_reason
                 self.call = (order_id, payment_status)
 
         use_case = FakeUseCase()

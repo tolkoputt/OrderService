@@ -7,6 +7,9 @@ from orderservice.application.ports.uow import UnitOfWorkImplementation
 from orderservice.infrastructure.persistence.repositories.inbox_repository import (
     InboxRepository,
 )
+from orderservice.infrastructure.persistence.repositories.notification_repository import (
+    NotificationRepository,
+)
 from orderservice.infrastructure.persistence.repositories.order_repository import (
     OrderRepository,
 )
@@ -36,6 +39,7 @@ class _UnitOfWorkImplementation:
         self._order_repo = OrderRepository(session)
         self._outbox_repo = OutBoxRepository(session)
         self._inbox_repo = InboxRepository(session)
+        self._notification_repo = NotificationRepository(session)
 
     @property
     def orders(self) -> OrderRepository:
@@ -48,6 +52,10 @@ class _UnitOfWorkImplementation:
     @property
     def inbox(self) -> InboxRepository:
         return self._inbox_repo
+
+    @property
+    def notifications(self) -> NotificationRepository:
+        return self._notification_repo
 
     async def commit(self) -> None:
         await self._session.commit()

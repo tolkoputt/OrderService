@@ -20,3 +20,12 @@ class MessageProducer(Protocol):
     async def send(
         self, topic: str, data: dict[str, Any], max_retries: int = 3
     ) -> None: ...
+
+
+class NotificationSender(Protocol):
+    async def send_notification(
+        self,
+        message: str,
+        reference_id: str,
+        idempotency_key: str,
+    ) -> None: ...

@@ -63,3 +63,28 @@ class InboxModel(Base):
     status: Mapped[str] = mapped_column(String())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     processing_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class OrderNotificationModel(Base):
+    __tablename__ = "order_notifications"
+    __table_args__ = (
+        UniqueConstraint(
+            "idempotency_key",
+            name="uq_order_notifications_idempotency_key",
+        ),
+        Index(
+            "ix_order_notifications_status_created_at",
+            "delivery_status",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    order_id: Mapped[UUID] = mapped_column(Uuid)
+    status: Mapped[str] = mapped_column(String())
+    message: Mapped[str] = mapped_column(Text)
+    idempotency_key: Mapped[str] = mapped_column(String())
+    delivery_status: Mapped[str] = mapped_column(String())
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

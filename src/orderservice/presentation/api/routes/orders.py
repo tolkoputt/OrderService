@@ -101,7 +101,11 @@ async def payment_callback(
     ],
 ) -> Response:
     try:
-        await use_case(order_id=data.order_id, payment_status=data.status)
+        await use_case(
+            order_id=data.order_id,
+            payment_status=data.status,
+            cancellation_reason=data.error_message,
+        )
     except OrderNotFound as error:
         raise HTTPException(status_code=404, detail="Order not found") from error
     except InvalidPaymentStatus as error:

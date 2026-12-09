@@ -15,6 +15,7 @@ from orderservice.presentation.inbox_worker import (
     inbox_worker,
     kafka_ingest_worker,
 )
+from orderservice.presentation.notification_worker import notification_worker
 from orderservice.presentation.outbox_worker import outbox_worker
 from orderservice.settings import Settings
 
@@ -81,6 +82,13 @@ def create_app() -> FastAPI:
                         interval_seconds=1.0,
                     ),
                     name="inbox_worker",
+                ),
+                asyncio.create_task(
+                    notification_worker(
+                        use_case=container.process_pending_notifications_use_case(),
+                        interval_seconds=5.0,
+                    ),
+                    name="notification_worker",
                 ),
             ]
             yield

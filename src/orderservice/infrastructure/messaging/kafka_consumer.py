@@ -1,7 +1,6 @@
 import logging
 
 from aiokafka import AIOKafkaConsumer
-from aiokafka.errors import KafkaError
 from aiokafka.structs import ConsumerRecord, OffsetAndMetadata, TopicPartition
 
 from orderservice.application.ports.messaging import KafkaMessage
@@ -18,20 +17,31 @@ class KafkaConsumer:
 
     async def start(self) -> None:
         if not self._started:
+            logger.info("Starting Kafka consumer")
             try:
                 await self._kafka_consumer.start()
-            except KafkaError:
+            except Exception:
                 logger.exception("Could not start Kafka consumer")
                 raise
             else:
                 self._started = True
-                logger.info("Kafka consumer started")
+                topics = sorted(self._kafka_consumer.subscription() or ())
+                partitions = sorted(
+                    str(partition) for partition in self._kafka_consumer.assignment()
+                )
+                logger.info(
+                    "Kafka consumer connected and subscribed topics=%s "
+                    "assigned_partitions=%s",
+                    topics,
+                    partitions,
+                )
 
     async def stop(self) -> None:
         if self._started:
+            logger.info("Stopping Kafka consumer")
             try:
                 await self._kafka_consumer.stop()
-            except KafkaError:
+            except Exception:
                 logger.exception("Could not stop Kafka consumer")
                 raise
             else:
@@ -43,9 +53,17 @@ class KafkaConsumer:
             raise RuntimeError("Consumer not started")
         try:
             record: ConsumerRecord = await self._kafka_consumer.getone()
-        except KafkaError:
+        except Exception:
             logger.exception("Could not receive a Kafka message")
             raise
+        value_size = len(record.value) if record.value is not None else None
+        logger.info(
+            "Received Kafka message topic=%s partition=%d offset=%d value_bytes=%s",
+            record.topic,
+            record.partition,
+            record.offset,
+            value_size,
+        )
         return KafkaMessage(
             topic=record.topic,
             partition=record.partition,
@@ -58,21 +76,28 @@ class KafkaConsumer:
             raise RuntimeError("Consumer not started")
 
         topic_partition = TopicPartition(message.topic, message.partition)
+        committed_offset = message.offset + 1
+        logger.debug(
+            "Committing Kafka offset topic=%s partition=%d offset=%d",
+            message.topic,
+            message.partition,
+            committed_offset,
+        )
         try:
             await self._kafka_consumer.commit(
-                {topic_partition: OffsetAndMetadata(message.offset + 1, "")}
+                {topic_partition: OffsetAndMetadata(committed_offset, "")}
             )
-        except KafkaError:
+        except Exception:
             logger.exception(
                 "Could not commit Kafka offset topic=%s partition=%d offset=%d",
                 message.topic,
                 message.partition,
-                message.offset,
+                committed_offset,
             )
             raise
         logger.info(
             "Committed Kafka offset topic=%s partition=%d offset=%d",
             message.topic,
             message.partition,
-            message.offset,
+            committed_offset,
         )

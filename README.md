@@ -16,3 +16,16 @@ Malformed Kafka JSON is not committed; the consumer retries the same offset
 with backoff to avoid losing the message. Investigate the error log before
 manually advancing the consumer group. To retry a failed inbox row after fixing
 its cause, set its status back to `PENDING` and clear `processing_error`.
+
+Kafka lifecycle logs go to stdout. They include producer/consumer startup and
+shutdown, consumer subscriptions, received record coordinates and payload size,
+successful offset commits, and producer broker acknowledgments. Message payloads
+and credentials are not logged.
+
+Order status notifications are written to `order_notifications` in the same
+database transaction as the order change, then delivered by a background
+worker. The worker sends `POST /api/notifications` with `X-API-Key` and the
+stable key `order:<order-id>:<status>`; failed attempts remain pending and are
+retried without blocking order processing. Notifications uses the existing
+`EXTERNAL_API_URL` and `EXTERNAL_API_KEY` settings. Apply the notification
+outbox migration with `alembic upgrade head`.

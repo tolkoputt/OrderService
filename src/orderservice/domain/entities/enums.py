@@ -19,6 +19,11 @@ class InboxStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class NotificationStatus(StrEnum):
+    PENDING = "PENDING"
+    SENT = "SENT"
+
+
 class PaymentStatus(StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"

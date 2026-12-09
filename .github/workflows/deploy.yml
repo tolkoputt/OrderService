@@ -21,6 +21,9 @@ jobs:
         
       - name: Run Ruff (Format check)
         run: uv run ruff format --check .
+
+      - name: Run tests
+        run: uv run pytest -q
   
   build:
     needs: lint

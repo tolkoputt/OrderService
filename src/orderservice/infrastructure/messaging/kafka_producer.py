@@ -17,20 +17,22 @@ class KafkaProducer:
 
     async def start(self) -> None:
         if not self._started:
+            logger.info("Starting Kafka producer")
             try:
                 await self._kafka_producer.start()
-            except KafkaError:
+            except Exception:
                 logger.exception("Could not start Kafka producer")
                 raise
             else:
                 self._started = True
-                logger.info("Kafka producer started")
+                logger.info("Kafka producer connected and ready")
 
     async def stop(self) -> None:
         if self._started:
+            logger.info("Stopping Kafka producer")
             try:
                 await self._kafka_producer.stop()
-            except KafkaError:
+            except Exception:
                 logger.exception("Could not stop Kafka producer")
                 raise
             else:
@@ -49,7 +51,12 @@ class KafkaProducer:
         _exc_tb: TracebackType | None,
     ) -> None:
         del _exc_type, _exc_val, _exc_tb
-        await self._kafka_producer.flush()
+        try:
+            await self._kafka_producer.flush()
+        except Exception:
+            logger.exception("Could not flush Kafka producer")
+            raise
+        logger.debug("Kafka producer flushed")
 
     async def send(
         self, topic: str, data: dict[str, Any], max_retries: int = 3
@@ -65,8 +72,14 @@ class KafkaProducer:
 
         for attempt in range(max_retries):
             try:
-                await self._kafka_producer.send(topic, value=value)
-                logger.info("Published Kafka message topic=%s", topic)
+                delivery = await self._kafka_producer.send(topic, value=value)
+                metadata = await delivery
+                logger.info(
+                    "Kafka message acknowledged topic=%s partition=%d offset=%d",
+                    metadata.topic,
+                    metadata.partition,
+                    metadata.offset,
+                )
                 return
             except KafkaError as e:
                 if attempt == max_retries - 1:
@@ -86,3 +99,9 @@ class KafkaProducer:
                     delay,
                 )
                 await asyncio.sleep(delay)
+            except Exception:
+                logger.exception(
+                    "Unexpected error while sending Kafka message topic=%s",
+                    topic,
+                )
+                raise

@@ -80,6 +80,11 @@ def test_create_order_persists_order_and_starts_payment() -> None:
                 "idemp_key": "key-1",
             }
         ]
+        assert len(uow.notifications.notifications) == 1
+        notification = uow.notifications.notifications[0]
+        assert notification.status == OrderStatus.NEW
+        assert notification.message == "Ваш заказ создан и ожидает оплаты"
+        assert notification.idempotency_key == f"order:{order.id}:NEW"
         assert uow.commit_count == 1
 
     asyncio.run(run())
@@ -212,6 +217,9 @@ def test_payment_success_marks_order_paid_and_creates_outbox_event() -> None:
 
         assert order.status == OrderStatus.PAID
         assert outbox.sent_orders == [order]
+        notification = uow.notifications.notifications[0]
+        assert notification.status == OrderStatus.PAID
+        assert notification.message == "Ваш заказ успешно оплачен и готов к отправке"
         assert uow.commit_count == 1
 
     asyncio.run(run())
@@ -222,15 +230,24 @@ def test_payment_failure_cancels_order_without_outbox_event() -> None:
         order = make_order(OrderStatus.NEW)
         outbox = FakeOutboxRepository()
 
-        await PaymentOrderUseCase(
-            FakeUnitOfWork(
-                orders=FakeOrderRepository([order]),
-                outbox=outbox,
-            )
-        )(order.id, "failed")
+        uow = FakeUnitOfWork(
+            orders=FakeOrderRepository([order]),
+            outbox=outbox,
+        )
+        await PaymentOrderUseCase(uow)(
+            order.id,
+            "failed",
+            cancellation_reason="Payment processing failed",
+        )
 
         assert order.status == OrderStatus.CANCELLED
         assert not outbox.sent_orders
+        notification = uow.notifications.notifications[0]
+        assert notification.status == OrderStatus.CANCELLED
+        assert (
+            notification.message
+            == "Ваш заказ отменен. Причина: Payment processing failed"
+        )
 
     asyncio.run(run())
 

@@ -21,8 +21,10 @@ class ProcessOutboxEventsUseCase:
         async with self._unit_of_work() as uow:
             events = await uow.outbox.get_pending_events(limit=self._batch_size)
 
+        logger.info("Loaded %d pending Kafka outbox events", len(events))
         for event in events:
             try:
+                logger.info("Publishing Kafka outbox event id=%s", event.id)
                 await self._kafka_producer.send(
                     topic="student_system-order.events",
                     data=event.payload,
@@ -31,10 +33,7 @@ class ProcessOutboxEventsUseCase:
                     await uow.outbox.mark_as_sent(event.id)
                     await uow.commit()
             except Exception:
-                logger.exception(
-                    "Could not publish outbox event id=%s; it will be retried",
-                    event.id,
-                )
+                logger.exception("Could not publish outbox event id=%s", event.id)
                 raise
 
-            logger.info("Published outbox event id=%s", event.id)
+            logger.info("Marked Kafka outbox event as sent id=%s", event.id)

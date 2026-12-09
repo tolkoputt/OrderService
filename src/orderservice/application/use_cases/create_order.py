@@ -4,6 +4,9 @@ from uuid import UUID, uuid4
 from orderservice.application.ports.item_gateway import ItemGateway
 from orderservice.application.ports.payment_gateway import PaymentGateway
 from orderservice.application.ports.uow import UnitOfWork
+from orderservice.application.use_cases.notification_messages import (
+    enqueue_order_status_notification,
+)
 from orderservice.domain.entities.enums import OrderStatus
 from orderservice.domain.entities.order import Order
 from orderservice.domain.exceptions import NotAvailableItem
@@ -53,6 +56,7 @@ class CreateOrderUseCase:
 
         async with self._uow() as uow:
             await uow.orders.create(order, idempotency_key)
+            await enqueue_order_status_notification(uow.notifications, order)
             await uow.commit()
 
         return order

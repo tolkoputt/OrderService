@@ -1,7 +1,9 @@
 from typing import Any, Protocol
 from uuid import UUID
 
+from orderservice.domain.entities.enums import OrderStatus
 from orderservice.domain.entities.inbox import InboxEvent
+from orderservice.domain.entities.notification import OrderNotification
 from orderservice.domain.entities.order import Order
 from orderservice.domain.entities.outbox import OutBoxEvent
 
@@ -40,3 +42,23 @@ class InboxRepository(Protocol):
     async def mark_as_processed(self, event_id: UUID) -> None: ...
 
     async def mark_as_failed(self, event_id: UUID, error: str) -> None: ...
+
+
+class NotificationRepository(Protocol):
+    async def enqueue(
+        self,
+        order_id: UUID,
+        status: OrderStatus,
+        message: str,
+        idempotency_key: str,
+    ) -> None: ...
+
+    async def get_pending(self, limit: int = 100) -> list[OrderNotification]: ...
+
+    async def get_pending_for_update(
+        self, notification_id: UUID
+    ) -> OrderNotification | None: ...
+
+    async def mark_as_sent(self, notification_id: UUID) -> None: ...
+
+    async def record_failure(self, notification_id: UUID, error: str) -> None: ...
