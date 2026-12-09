@@ -63,7 +63,13 @@ class OrderRepository:
             return self._to_entity(res)
         return None
 
-    async def change_status(self, order: Order):
+    async def get_for_update(self, order_id: UUID) -> Order | None:
+        stmt = select(OrderModel).where(OrderModel.id == order_id).with_for_update()
+        result = await self._session.execute(stmt)
+        model = result.scalar_one_or_none()
+        return self._to_entity(model) if model is not None else None
+
+    async def change_status(self, order: Order) -> None:
         db_order = await self._session.get(OrderModel, order.id)
 
         if not db_order:

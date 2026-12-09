@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -9,6 +10,9 @@ from orderservice.application.use_cases.get_order import GetOrderUseCase
 from orderservice.application.use_cases.payment_order import PaymentOrderUseCase
 from orderservice.container import ApplicationContainer
 from orderservice.domain.exceptions import (
+    InvalidPaymentStatus,
+    InvalidStatusTransitionError,
+    ItemClientError,
     NotAvailableItem,
     OrderNotFound,
     PaymentClientError,
@@ -20,6 +24,7 @@ from orderservice.presentation.api.schemas import (
 )
 
 router = APIRouter(tags=["orders"])
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -51,8 +56,16 @@ async def create_order(
         )
     except NotAvailableItem:
         raise HTTPException(status_code=400, detail="Not available item")
-    except PaymentClientError:
-        raise HTTPException(status_code=400, detail="Payment client error")
+    except ItemClientError as error:
+        logger.warning("Catalog request failed: %s", error)
+        raise HTTPException(
+            status_code=502, detail="Catalog service unavailable"
+        ) from error
+    except PaymentClientError as error:
+        logger.warning("Payment request failed: %s", error)
+        raise HTTPException(
+            status_code=502, detail="Payment service unavailable"
+        ) from error
 
 
 @router.get("/api/orders/{order_id}", response_model=OrderResponse)
@@ -87,4 +100,13 @@ async def payment_callback(
         Depends(Provide[ApplicationContainer.use_cases.payment_order]),
     ],
 ):
-    await use_case(order_id=data.order_id, payment_status=data.status)
+    try:
+        await use_case(order_id=data.order_id, payment_status=data.status)
+    except OrderNotFound as error:
+        raise HTTPException(status_code=404, detail="Order not found") from error
+    except InvalidPaymentStatus as error:
+        raise HTTPException(status_code=400, detail="Invalid payment status") from error
+    except InvalidStatusTransitionError as error:
+        raise HTTPException(
+            status_code=409, detail="Invalid order status transition"
+        ) from error

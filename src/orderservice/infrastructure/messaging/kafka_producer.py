@@ -5,6 +5,7 @@ from types import TracebackType
 from typing import Any, Self
 
 from aiokafka import AIOKafkaProducer
+from aiokafka.errors import KafkaError
 
 logger = logging.getLogger(__name__)
 
@@ -16,15 +17,25 @@ class KafkaProducer:
 
     async def start(self) -> None:
         if not self._started:
-            await self._kafka_producer.start()
-            self._started = True
-            logger.info("Kafka producer started")
+            try:
+                await self._kafka_producer.start()
+            except KafkaError:
+                logger.exception("Could not start Kafka producer")
+                raise
+            else:
+                self._started = True
+                logger.info("Kafka producer started")
 
     async def stop(self) -> None:
         if self._started:
-            await self._kafka_producer.stop()
-            self._started = False
-            logger.info("Kafka producer stopped")
+            try:
+                await self._kafka_producer.stop()
+            except KafkaError:
+                logger.exception("Could not stop Kafka producer")
+                raise
+            else:
+                self._started = False
+                logger.info("Kafka producer stopped")
 
     async def __aenter__(self) -> Self:
         if not self._started:
@@ -33,10 +44,11 @@ class KafkaProducer:
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
+        _exc_type: type[BaseException] | None,
+        _exc_val: BaseException | None,
+        _exc_tb: TracebackType | None,
     ) -> None:
+        del _exc_type, _exc_val, _exc_tb
         await self._kafka_producer.flush()
 
     async def send(
@@ -44,20 +56,24 @@ class KafkaProducer:
     ) -> None:
         if not self._started:
             raise RuntimeError("Producer not started")
+        if not topic:
+            raise ValueError("Kafka topic must not be empty")
+        if max_retries < 1:
+            raise ValueError("max_retries must be at least 1")
 
         value = json.dumps(data, default=str).encode("utf-8")
 
         for attempt in range(max_retries):
             try:
                 await self._kafka_producer.send(topic, value=value)
+                logger.info("Published Kafka message topic=%s", topic)
                 return
-            except Exception as e:
+            except KafkaError as e:
                 if attempt == max_retries - 1:
-                    logger.error(
-                        "Failed to send to %s after %d attempts: %s",
+                    logger.exception(
+                        "Failed to send to Kafka topic=%s after %d attempts",
                         topic,
                         max_retries,
-                        e,
                     )
                     raise
                 delay = 2**attempt

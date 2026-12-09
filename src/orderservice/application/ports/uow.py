@@ -2,6 +2,7 @@ from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
 from orderservice.application.ports.repositories import (
+    InboxRepository,
     OrderRepository,
     OutBoxRepository,
 )
@@ -13,6 +14,9 @@ class UnitOfWorkImplementation(Protocol):
 
     @property
     def outbox(self) -> OutBoxRepository: ...
+
+    @property
+    def inbox(self) -> InboxRepository: ...
 
     async def commit(self) -> None: ...
 

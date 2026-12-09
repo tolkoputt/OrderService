@@ -1,7 +1,12 @@
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from orderservice.application.ports.uow import UnitOfWorkImplementation
+from orderservice.infrastructure.persistence.repositories.inbox_repository import (
+    InboxRepository,
+)
 from orderservice.infrastructure.persistence.repositories.order_repository import (
     OrderRepository,
 )
@@ -15,7 +20,7 @@ class UnitOfWork:
         self._session_factory = session_factory
 
     @asynccontextmanager
-    async def __call__(self):
+    async def __call__(self) -> AsyncGenerator[UnitOfWorkImplementation]:
         async with self._session_factory() as session:
             try:
                 yield _UnitOfWorkImplementation(session)
@@ -30,6 +35,7 @@ class _UnitOfWorkImplementation:
         self._session = session
         self._order_repo = OrderRepository(session)
         self._outbox_repo = OutBoxRepository(session)
+        self._inbox_repo = InboxRepository(session)
 
     @property
     def orders(self) -> OrderRepository:
@@ -39,5 +45,9 @@ class _UnitOfWorkImplementation:
     def outbox(self) -> OutBoxRepository:
         return self._outbox_repo
 
-    async def commit(self):
+    @property
+    def inbox(self) -> InboxRepository:
+        return self._inbox_repo
+
+    async def commit(self) -> None:
         await self._session.commit()

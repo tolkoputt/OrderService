@@ -1,40 +1,9 @@
 import asyncio
 import logging
 
-from orderservice.infrastructure.messaging.kafka_producer import KafkaProducer
-from orderservice.infrastructure.persistence.uow import UnitOfWork
+from orderservice.application.use_cases.outbox import ProcessOutboxEventsUseCase
 
 logger = logging.getLogger(__name__)
-
-
-class ProcessOutboxEventsUseCase:
-    def __init__(
-        self,
-        unit_of_work: UnitOfWork,
-        kafka_producer: KafkaProducer,
-        batch_size: int = 100,
-    ):
-        self._unit_of_work = unit_of_work
-        self._kafka_producer = kafka_producer
-        self._batch_size = batch_size
-
-    async def __call__(self) -> None:
-        async with self._unit_of_work() as uow:
-            events = await uow.outbox.get_pending_events(limit=self._batch_size)
-
-            if not events:
-                return
-
-        async with self._kafka_producer as kp:
-            for event in events:
-                async with self._unit_of_work() as uow:
-                    await kp.send(
-                        topic="student_system-order.events",
-                        data=event.payload,
-                    )
-
-                    await uow.outbox.mark_as_sent(event.id)
-                    await uow.commit()
 
 
 async def outbox_worker(
@@ -50,6 +19,8 @@ async def outbox_worker(
         except asyncio.CancelledError:
             logger.info("Outbox worker cancelled")
             break
+        except Exception:
+            logger.exception("Outbox worker iteration failed; it will retry")
 
         if stop_event and stop_event.is_set():
             logger.info("Outbox worker stopping")

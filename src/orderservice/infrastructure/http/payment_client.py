@@ -1,15 +1,17 @@
+import logging
 from decimal import Decimal
 from uuid import UUID
 
 import httpx
-from fastapi import HTTPException
 
 from orderservice.domain.exceptions import PaymentClientError
 from orderservice.infrastructure.http.base_client import BaseClient
 
+logger = logging.getLogger(__name__)
+
 
 class HttpPaymentClient:
-    def __init__(self, client: httpx.AsyncClient, api_key: str, kube_url: str):
+    def __init__(self, client: httpx.AsyncClient, api_key: str, kube_url: str) -> None:
         self._client = BaseClient(client, api_key)
         self._kube_url = kube_url
 
@@ -25,5 +27,12 @@ class HttpPaymentClient:
                     "idempotency_key": idemp_key,
                 },
             )
-        except HTTPException as e:
-            raise PaymentClientError(str(e))
+            logger.info("Payment request accepted order_id=%s", order_id)
+        except httpx.HTTPError as error:
+            logger.exception("Payment service request failed order_id=%s", order_id)
+            raise PaymentClientError("Payment service request failed") from error
+        except ValueError as error:
+            logger.exception(
+                "Payment service returned invalid JSON order_id=%s", order_id
+            )
+            raise PaymentClientError("Payment service returned invalid JSON") from error

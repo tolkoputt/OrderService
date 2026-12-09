@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,9 +15,12 @@ class OutBoxRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def _construct(self, row: Row[OutBoxModel]) -> OutBoxEvent:
+    def _construct(self, model: OutBoxModel) -> OutBoxEvent:
         return OutBoxEvent(
-            id=row.id, payload=row.payload, status=row.status, created_at=row.created_at
+            id=model.id,
+            payload=model.payload,
+            status=OutBoxStatus(model.status),
+            created_at=model.created_at,
         )
 
     async def send(self, order: Order) -> None:
@@ -50,7 +53,7 @@ class OutBoxRepository:
             .limit(limit)
         )
         result = await self._session.execute(stmt)
-        rows = result.fetchall()
+        rows = result.scalars().all()
         return [self._construct(row) for row in rows]
 
     async def mark_as_sent(self, event_id: UUID) -> None:

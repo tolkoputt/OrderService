@@ -10,10 +10,9 @@ class GetOrderUseCase:
         self._uow = uow
 
     async def __call__(self, order_id: UUID) -> Order:
-
         async with self._uow() as uow:
             order = await uow.orders.get(order_id)
-            await uow.commit()
-            if order:
-                return order
-            raise OrderNotFound
+
+        if order is None:
+            raise OrderNotFound(f"Order {order_id} not found")
+        return order

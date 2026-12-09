@@ -5,7 +5,6 @@ from sqlalchemy import URL, pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-import orderservice.infrastructure.persistence.models  # noqa: F401
 from alembic import context
 from orderservice.infrastructure.persistence.models import Base
 from orderservice.settings import Settings

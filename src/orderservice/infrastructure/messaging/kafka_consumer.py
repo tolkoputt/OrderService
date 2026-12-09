@@ -1,0 +1,78 @@
+import logging
+
+from aiokafka import AIOKafkaConsumer
+from aiokafka.errors import KafkaError
+from aiokafka.structs import ConsumerRecord, OffsetAndMetadata, TopicPartition
+
+from orderservice.application.ports.messaging import KafkaMessage
+
+logger = logging.getLogger(__name__)
+
+SHIPPING_EVENTS_TOPIC = "student_system-shipment.events"
+
+
+class KafkaConsumer:
+    def __init__(self, kafka_consumer: AIOKafkaConsumer) -> None:
+        self._kafka_consumer = kafka_consumer
+        self._started = False
+
+    async def start(self) -> None:
+        if not self._started:
+            try:
+                await self._kafka_consumer.start()
+            except KafkaError:
+                logger.exception("Could not start Kafka consumer")
+                raise
+            else:
+                self._started = True
+                logger.info("Kafka consumer started")
+
+    async def stop(self) -> None:
+        if self._started:
+            try:
+                await self._kafka_consumer.stop()
+            except KafkaError:
+                logger.exception("Could not stop Kafka consumer")
+                raise
+            else:
+                self._started = False
+                logger.info("Kafka consumer stopped")
+
+    async def getone(self) -> KafkaMessage:
+        if not self._started:
+            raise RuntimeError("Consumer not started")
+        try:
+            record: ConsumerRecord = await self._kafka_consumer.getone()
+        except KafkaError:
+            logger.exception("Could not receive a Kafka message")
+            raise
+        return KafkaMessage(
+            topic=record.topic,
+            partition=record.partition,
+            offset=record.offset,
+            value=record.value,
+        )
+
+    async def commit(self, message: KafkaMessage) -> None:
+        if not self._started:
+            raise RuntimeError("Consumer not started")
+
+        topic_partition = TopicPartition(message.topic, message.partition)
+        try:
+            await self._kafka_consumer.commit(
+                {topic_partition: OffsetAndMetadata(message.offset + 1, "")}
+            )
+        except KafkaError:
+            logger.exception(
+                "Could not commit Kafka offset topic=%s partition=%d offset=%d",
+                message.topic,
+                message.partition,
+                message.offset,
+            )
+            raise
+        logger.info(
+            "Committed Kafka offset topic=%s partition=%d offset=%d",
+            message.topic,
+            message.partition,
+            message.offset,
+        )

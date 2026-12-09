@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 
 import httpx
-from aiokafka import AIOKafkaProducer
+from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from dependency_injector import containers, providers
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import (
@@ -13,6 +13,10 @@ from sqlalchemy.ext.asyncio import (
 
 from orderservice.infrastructure.http.item_client import HttpItemClient
 from orderservice.infrastructure.http.payment_client import HttpPaymentClient
+from orderservice.infrastructure.messaging.kafka_consumer import (
+    SHIPPING_EVENTS_TOPIC,
+    KafkaConsumer,
+)
 from orderservice.infrastructure.messaging.kafka_producer import KafkaProducer
 from orderservice.infrastructure.persistence.uow import UnitOfWork
 
@@ -54,6 +58,16 @@ async def _init_kafka_producer(bootstrap_servers: str) -> AIOKafkaProducer:
     )
 
 
+async def _init_kafka_consumer(bootstrap_servers: str) -> AIOKafkaConsumer:
+    return AIOKafkaConsumer(
+        SHIPPING_EVENTS_TOPIC,
+        bootstrap_servers=bootstrap_servers,
+        group_id="orderservice-shipping-events",
+        enable_auto_commit=False,
+        auto_offset_reset="earliest",
+    )
+
+
 async def _kafka_producer_resource(kafka_producer: AIOKafkaProducer):
     producer = KafkaProducer(kafka_producer)
     await producer.start()
@@ -61,6 +75,15 @@ async def _kafka_producer_resource(kafka_producer: AIOKafkaProducer):
         yield producer
     finally:
         await producer.stop()
+
+
+async def _kafka_consumer_resource(kafka_consumer: AIOKafkaConsumer):
+    consumer = KafkaConsumer(kafka_consumer)
+    await consumer.start()
+    try:
+        yield consumer
+    finally:
+        await consumer.stop()
 
 
 class InfrastructureContainer(containers.DeclarativeContainer):
@@ -112,4 +135,13 @@ class InfrastructureContainer(containers.DeclarativeContainer):
     kafka_producer = providers.Resource(
         _kafka_producer_resource,
         kafka_producer=init_producer,
+    )
+
+    init_consumer = providers.Factory(
+        _init_kafka_consumer, bootstrap_servers=config.KAFKA_BOOTSTRAP_SERVERS
+    )
+
+    kafka_consumer = providers.Resource(
+        _kafka_consumer_resource,
+        kafka_consumer=init_consumer,
     )

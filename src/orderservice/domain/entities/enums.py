@@ -11,3 +11,14 @@ class OrderStatus(StrEnum):
 class OutBoxStatus(StrEnum):
     PENDING = "PENDING"
     SENT = "SENT"
+
+
+class InboxStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSED = "PROCESSED"
+    FAILED = "FAILED"
+
+
+class PaymentStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"

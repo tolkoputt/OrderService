@@ -1,8 +1,12 @@
 from dependency_injector import containers, providers
 
 from orderservice.application.container import UseCasesContainer
+from orderservice.application.use_cases.inbox import (
+    ProcessInboxEventsUseCase,
+    StoreKafkaMessageUseCase,
+)
+from orderservice.application.use_cases.outbox import ProcessOutboxEventsUseCase
 from orderservice.infrastructure.container import InfrastructureContainer
-from orderservice.presentation.outbox_worker import ProcessOutboxEventsUseCase
 
 
 class ApplicationContainer(containers.DeclarativeContainer):
@@ -26,4 +30,15 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ProcessOutboxEventsUseCase,
         unit_of_work=infra.uow,
         kafka_producer=infra.kafka_producer,
+    )
+
+    store_kafka_message_use_case = providers.Factory(
+        StoreKafkaMessageUseCase,
+        unit_of_work=infra.uow,
+        kafka_consumer=infra.kafka_consumer,
+    )
+
+    process_inbox_events_use_case = providers.Factory(
+        ProcessInboxEventsUseCase,
+        unit_of_work=infra.uow,
     )
