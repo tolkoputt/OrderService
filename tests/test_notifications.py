@@ -16,7 +16,7 @@ def test_notification_dispatch_sends_stable_key_and_marks_sent() -> None:
         await uow.notifications.enqueue(
             order_id=uuid4(),
             status=OrderStatus.NEW,
-            message="Ваш заказ создан и ожидает оплаты",
+            message="NEW: Ваш заказ создан и ожидает оплаты",
             idempotency_key="order:example:NEW",
         )
         notification = uow.notifications.notifications[0]
@@ -38,7 +38,7 @@ def test_notification_dispatch_sends_stable_key_and_marks_sent() -> None:
 
         assert sender.requests == [
             (
-                "Ваш заказ создан и ожидает оплаты",
+                "NEW: Ваш заказ создан и ожидает оплаты",
                 str(notification.order_id),
                 "order:example:NEW",
             )
@@ -56,7 +56,7 @@ def test_notification_failure_is_logged_and_left_pending_for_retry(caplog) -> No
         await uow.notifications.enqueue(
             order_id=uuid4(),
             status=OrderStatus.PAID,
-            message="Ваш заказ успешно оплачен и готов к отправке",
+            message="PAID: Ваш заказ успешно оплачен и готов к отправке",
             idempotency_key="order:example:PAID",
         )
         notification = uow.notifications.notifications[0]
@@ -94,7 +94,7 @@ def test_same_order_status_notification_is_enqueued_only_once() -> None:
             await uow.notifications.enqueue(
                 order_id=order_id,
                 status=OrderStatus.SHIPPED,
-                message="Ваш заказ отправлен в доставку",
+                message="SHIPPED: Ваш заказ отправлен в доставку",
                 idempotency_key=f"order:{order_id}:SHIPPED",
             )
 

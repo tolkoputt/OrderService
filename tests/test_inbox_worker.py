@@ -181,7 +181,7 @@ def test_process_shipping_event_and_mark_inbox_atomically() -> None:
         assert event.status == InboxStatus.PROCESSED
         notification = unit_of_work.notifications.notifications[0]
         assert notification.status == OrderStatus.SHIPPED
-        assert notification.message == "Ваш заказ отправлен в доставку"
+        assert notification.message == "SHIPPED: Ваш заказ отправлен в доставку"
         assert unit_of_work.commit_count == 1
 
     asyncio.run(run())
@@ -216,7 +216,9 @@ def test_process_cancelled_shipping_event() -> None:
         assert event.status == InboxStatus.PROCESSED
         notification = unit_of_work.notifications.notifications[0]
         assert notification.status == OrderStatus.CANCELLED
-        assert notification.message == "Ваш заказ отменен. Причина: Shipment returned"
+        assert notification.message == (
+            "CANCELLED: Ваш заказ отменен. Причина: Shipment returned"
+        )
         assert unit_of_work.commit_count == 1
 
     asyncio.run(run())
