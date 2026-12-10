@@ -113,7 +113,7 @@ def create_app() -> FastAPI:
                 await cast(Awaitable[None], container.shutdown_resources())
                 logger.info("Order service infrastructure shut down")
 
-    app = FastAPI()
+    app = FastAPI(lifespan=lifespan)
     app.state.container = container
     app.add_exception_handler(
         RequestValidationError,
