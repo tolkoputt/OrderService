@@ -4,7 +4,7 @@ from orderservice.application.ports.uow import UnitOfWork
 from orderservice.application.use_cases.notification_messages import (
     enqueue_order_status_notification,
 )
-from orderservice.domain.entities.enums import PaymentStatus
+from orderservice.domain.entities.enums import OrderStatus, PaymentStatus
 from orderservice.domain.exceptions import InvalidPaymentStatus, OrderNotFound
 
 
@@ -29,11 +29,16 @@ class PaymentOrderUseCase:
                 raise OrderNotFound(f"Order {order_id} not found")
 
             if status == PaymentStatus.SUCCEEDED:
+                if order.status == OrderStatus.PAID:
+                    return
                 order.pay()
-                await uow.outbox.send(order)
             else:
+                if order.status == OrderStatus.CANCELLED:
+                    return
                 order.cancel()
 
+            if status == PaymentStatus.SUCCEEDED:
+                await uow.outbox.enqueue_paid_event(order)
             await uow.orders.change_status(order)
             await enqueue_order_status_notification(
                 uow.notifications,

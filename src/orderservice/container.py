@@ -1,3 +1,6 @@
+from collections.abc import Awaitable, Callable
+from typing import cast
+
 from dependency_injector import containers, providers
 
 from orderservice.application.container import UseCasesContainer
@@ -10,6 +13,10 @@ from orderservice.application.use_cases.notifications import (
 )
 from orderservice.application.use_cases.outbox import ProcessOutboxEventsUseCase
 from orderservice.infrastructure.container import InfrastructureContainer
+
+
+async def resolve_async_provider[T](provider: Callable[[], T]) -> T:
+    return await cast(Awaitable[T], provider())
 
 
 class ApplicationContainer(containers.DeclarativeContainer):
@@ -33,6 +40,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ProcessOutboxEventsUseCase,
         unit_of_work=infra.uow,
         kafka_producer=infra.kafka_producer,
+        topic=config.ORDER_EVENTS_TOPIC,
     )
 
     store_kafka_message_use_case = providers.Factory(

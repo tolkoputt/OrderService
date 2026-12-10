@@ -1,5 +1,6 @@
 import logging
 from decimal import Decimal
+from urllib.parse import urljoin
 from uuid import UUID
 
 import httpx
@@ -23,7 +24,10 @@ class HttpPaymentClient:
                 json={
                     "order_id": str(order_id),
                     "amount": str(amount),
-                    "callback_url": self._kube_url + "/api/orders/payment-callback",
+                    "callback_url": urljoin(
+                        f"{self._kube_url.rstrip('/')}/",
+                        "api/orders/payment-callback",
+                    ),
                     "idempotency_key": idemp_key,
                 },
             )

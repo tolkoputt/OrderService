@@ -90,12 +90,19 @@ def test_create_order_persists_order_and_starts_payment() -> None:
     asyncio.run(run())
 
 
-def test_create_order_returns_existing_idempotent_order_without_side_effects() -> None:
+def test_create_order_retries_payment_for_existing_new_idempotent_order() -> None:
     async def run() -> None:
         existing_order = make_order(OrderStatus.NEW)
         order_repo = FakeOrderRepository([existing_order])
         order_repo.idempotency_keys["key-1"] = existing_order.id
-        item_gateway = FakeItemGateway(None)
+        item_gateway = FakeItemGateway(
+            Item(
+                id=existing_order.item_id,
+                name="book",
+                price=Decimal("12.50"),
+                available_qty=0,
+            )
+        )
         payment_gateway = FakePaymentGateway()
 
         result = await CreateOrderUseCase(
@@ -110,8 +117,14 @@ def test_create_order_returns_existing_idempotent_order_without_side_effects() -
         )
 
         assert result is existing_order
-        assert not item_gateway.requested_item_ids
-        assert not payment_gateway.requests
+        assert item_gateway.requested_item_ids == [existing_order.item_id]
+        assert payment_gateway.requests == [
+            {
+                "order_id": existing_order.id,
+                "amount": Decimal(str(existing_order.quantity * Decimal("12.50"))),
+                "idemp_key": "key-1",
+            }
+        ]
 
     asyncio.run(run())
 
@@ -155,7 +168,7 @@ def test_create_order_rejects_missing_or_insufficient_item(
     asyncio.run(run())
 
 
-def test_create_order_does_not_persist_when_payment_creation_fails() -> None:
+def test_create_order_persists_before_payment_and_retries_failed_payment() -> None:
     async def run() -> None:
         item = Item(
             id=uuid4(),
@@ -164,22 +177,40 @@ def test_create_order_does_not_persist_when_payment_creation_fails() -> None:
             available_qty=3,
         )
         uow = FakeUnitOfWork()
-        use_case = CreateOrderUseCase(
+        failing_use_case = CreateOrderUseCase(
             uow,
             FakeItemGateway(item),
             FakePaymentGateway(PaymentClientError("service unavailable")),
         )
 
         with pytest.raises(PaymentClientError):
-            await use_case(
+            await failing_use_case(
                 user_id="user-1",
                 quantity=1,
                 item_id=item.id,
                 idempotency_key="key-1",
             )
 
-        assert not uow.orders.orders
-        assert uow.commit_count == 0
+        assert len(uow.orders.orders) == 1
+        assert uow.commit_count == 1
+        order = next(iter(uow.orders.orders.values()))
+
+        payment_gateway = FakePaymentGateway()
+        retry_use_case = CreateOrderUseCase(
+            uow,
+            FakeItemGateway(item),
+            payment_gateway,
+        )
+        assert (
+            await retry_use_case(
+                user_id="user-1",
+                quantity=1,
+                item_id=item.id,
+                idempotency_key="key-1",
+            )
+            is order
+        )
+        assert payment_gateway.requests[0]["order_id"] == order.id
 
     asyncio.run(run())
 
@@ -270,6 +301,32 @@ def test_payment_callback_rejects_missing_order() -> None:
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(
+    ("final_status", "payment_status"),
+    [(OrderStatus.PAID, "succeeded"), (OrderStatus.CANCELLED, "failed")],
+)
+def test_repeated_payment_callback_is_successful_noop(
+    final_status: OrderStatus,
+    payment_status: str,
+) -> None:
+    async def run() -> None:
+        order = make_order(final_status)
+        outbox = FakeOutboxRepository()
+        uow = FakeUnitOfWork(
+            orders=FakeOrderRepository([order]),
+            outbox=outbox,
+        )
+
+        await PaymentOrderUseCase(uow)(order.id, payment_status)
+
+        assert order.status == final_status
+        assert not outbox.sent_orders
+        assert not uow.notifications.notifications
+        assert uow.commit_count == 0
+
+    asyncio.run(run())
+
+
 def test_outbox_publishes_and_marks_events_sent() -> None:
     async def run() -> None:
         now = datetime.now(UTC)
@@ -292,6 +349,7 @@ def test_outbox_publishes_and_marks_events_sent() -> None:
         await ProcessOutboxEventsUseCase(
             FakeUnitOfWork(outbox=outbox),
             producer,
+            topic="student_system-order.events",
         )()
 
         assert producer.sent_messages == [
@@ -302,29 +360,42 @@ def test_outbox_publishes_and_marks_events_sent() -> None:
     asyncio.run(run())
 
 
-def test_outbox_send_failure_leaves_event_pending() -> None:
+def test_outbox_send_failure_leaves_event_pending_and_continues_batch() -> None:
     async def run() -> None:
-        event = OutBoxEvent(
-            id=uuid4(),
-            payload={"event_type": "order.paid"},
-            status=OutBoxStatus.PENDING,
-            created_at=datetime.now(UTC),
-        )
-        outbox = FakeOutboxRepository([event])
+        events = [
+            OutBoxEvent(
+                id=uuid4(),
+                payload={"event_type": "order.paid", "order_id": "failed"},
+                status=OutBoxStatus.PENDING,
+                created_at=datetime.now(UTC),
+            ),
+            OutBoxEvent(
+                id=uuid4(),
+                payload={"event_type": "order.paid", "order_id": "succeeded"},
+                status=OutBoxStatus.PENDING,
+                created_at=datetime.now(UTC),
+            ),
+        ]
+        outbox = FakeOutboxRepository(events)
 
         class FailingProducer:
+            def __init__(self) -> None:
+                self.attempted_order_ids: list[str] = []
+
             async def send(self, topic, data, max_retries=3) -> None:
-                raise RuntimeError(
-                    f"Kafka unavailable topic={topic} payload={data!r} "
-                    f"max_retries={max_retries}"
-                )
+                del topic, max_retries
+                self.attempted_order_ids.append(data["order_id"])
+                if data["order_id"] == "failed":
+                    raise RuntimeError("Kafka unavailable")
 
-        with pytest.raises(RuntimeError, match="Kafka unavailable"):
-            await ProcessOutboxEventsUseCase(
-                FakeUnitOfWork(outbox=outbox),
-                FailingProducer(),
-            )()
+        producer = FailingProducer()
+        await ProcessOutboxEventsUseCase(
+            FakeUnitOfWork(outbox=outbox),
+            producer,
+            topic="student_system-order.events",
+        )()
 
-        assert outbox.pending_events == [event]
+        assert producer.attempted_order_ids == ["failed", "succeeded"]
+        assert outbox.pending_events == [events[0]]
 
     asyncio.run(run())

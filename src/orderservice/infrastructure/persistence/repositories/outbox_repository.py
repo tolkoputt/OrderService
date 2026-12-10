@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -23,24 +23,24 @@ class OutBoxRepository:
             created_at=model.created_at,
         )
 
-    async def send(self, order: Order) -> None:
-        idemp_key = uuid4()
+    async def enqueue_paid_event(self, order: Order) -> None:
+        idemp_key = f"order.paid:{order.id}"
+        event_id = uuid5(NAMESPACE_URL, idemp_key)
         stmt = (
             insert(OutBoxModel)
             .values(
-                id=idemp_key,
+                id=event_id,
                 payload={
                     "event_type": "order.paid",
                     "order_id": str(order.id),
                     "item_id": str(order.item_id),
                     "quantity": order.quantity,
-                    "idempotency_key": str(idemp_key),
+                    "idempotency_key": idemp_key,
                 },
                 status=OutBoxStatus.PENDING,
                 created_at=datetime.now(UTC),
             )
             .on_conflict_do_nothing(index_elements=[OutBoxModel.id])
-            .returning(OutBoxModel)
         )
 
         await self._session.execute(stmt)
@@ -51,6 +51,7 @@ class OutBoxRepository:
             .where(OutBoxModel.status == OutBoxStatus.PENDING)
             .order_by(OutBoxModel.created_at)
             .limit(limit)
+            .with_for_update(skip_locked=True)
         )
         result = await self._session.execute(stmt)
         rows = result.scalars().all()

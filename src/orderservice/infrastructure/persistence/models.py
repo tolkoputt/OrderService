@@ -22,9 +22,10 @@ class Base(DeclarativeBase):
 
 class OrderModel(Base):
     __tablename__ = "orders"
+    __table_args__ = (UniqueConstraint("idemp_key", name="uq_orders_idemp_key"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
-    idemp_key: Mapped[str] = mapped_column(String())
+    idemp_key: Mapped[str] = mapped_column(String(), nullable=False)
     user_id: Mapped[str] = mapped_column(String())
     quantity: Mapped[int] = mapped_column(Integer)
     item_id: Mapped[UUID] = mapped_column(Uuid)

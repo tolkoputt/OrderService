@@ -38,7 +38,7 @@ class OrderRepository:
             return self._to_entity(check_idemp)
         return None
 
-    async def create(self, order: Order, idemp_key: str) -> None:
+    async def create(self, order: Order, idemp_key: str) -> Order:
         stmt = (
             insert(OrderModel)
             .values(
@@ -51,11 +51,21 @@ class OrderRepository:
                 created_at=order.created_at,
                 updated_at=order.updated_at,
             )
-            .on_conflict_do_nothing(index_elements=[OrderModel.id])
+            .on_conflict_do_nothing(
+                constraint="uq_orders_idemp_key",
+            )
             .returning(OrderModel)
         )
 
-        await self._session.execute(stmt)
+        result = await self._session.execute(stmt)
+        model = result.scalar_one_or_none()
+        if model is not None:
+            return self._to_entity(model)
+
+        existing_order = await self.check_idemp(idemp_key)
+        if existing_order is None:
+            raise RuntimeError("Order insert conflicted without an idempotency match")
+        return existing_order
 
     async def get(self, order_id: UUID) -> Order | None:
         res = await self._get_model_by_id(order_id)

@@ -72,6 +72,36 @@ def test_payment_client_accepts_empty_success_response() -> None:
     asyncio.run(run())
 
 
+def test_payment_callback_url_is_joined_with_or_without_trailing_slash() -> None:
+    async def run() -> None:
+        captured_callbacks: list[str] = []
+
+        def handle_request(request: httpx.Request) -> httpx.Response:
+            import json
+
+            captured_callbacks.append(json.loads(request.content)["callback_url"])
+            return httpx.Response(204, request=request)
+
+        transport = httpx.MockTransport(handle_request)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="https://payments.test",
+        ) as client:
+            for base_url in ("https://orders.test", "https://orders.test/"):
+                await HttpPaymentClient(client, "secret", base_url).create(
+                    order_id=uuid4(),
+                    amount=Decimal("1.00"),
+                    idemp_key="key",
+                )
+
+        assert captured_callbacks == [
+            "https://orders.test/api/orders/payment-callback",
+            "https://orders.test/api/orders/payment-callback",
+        ]
+
+    asyncio.run(run())
+
+
 def test_payment_client_maps_service_errors() -> None:
     async def run() -> None:
         transport = httpx.MockTransport(

@@ -15,5 +15,6 @@ def test_settings_reuse_existing_external_api_configuration() -> None:
 
     assert settings.EXTERNAL_API_URL == "https://external.test"
     assert settings.EXTERNAL_API_KEY == "shared-key"
+    assert settings.ORDER_EVENTS_TOPIC == "student_system-order.events"
     assert not hasattr(settings, "NOTIFICATIONS_SERVICE_URL")
     assert not hasattr(settings, "NOTIFICATIONS_API_KEY")

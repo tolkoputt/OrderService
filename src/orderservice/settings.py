@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     KUBE_URL: str = Field(..., description="Service URL")
 
     KAFKA_BOOTSTRAP_SERVERS: str = Field(..., description="Kafka bootstrap server")
+    ORDER_EVENTS_TOPIC: str = Field(
+        default="student_system-order.events",
+        description="Kafka topic for order events",
+    )
 
     model_config = SettingsConfigDict(
         env_file=os.getenv("ENV_FILE", ".env"),

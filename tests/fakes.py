@@ -22,9 +22,13 @@ class FakeOrderRepository:
         order_id = self.idempotency_keys.get(idemp_key)
         return self.orders.get(order_id) if order_id is not None else None
 
-    async def create(self, order: Order, idemp_key: str) -> None:
+    async def create(self, order: Order, idemp_key: str) -> Order:
+        existing = await self.check_idemp(idemp_key)
+        if existing is not None:
+            return existing
         self.orders[order.id] = order
         self.idempotency_keys[idemp_key] = order.id
+        return order
 
     async def get(self, order_id: UUID) -> Order | None:
         return self.orders.get(order_id)
@@ -41,7 +45,7 @@ class FakeOutboxRepository:
         self.pending_events = pending_events or []
         self.sent_orders: list[Order] = []
 
-    async def send(self, order: Order) -> None:
+    async def enqueue_paid_event(self, order: Order) -> None:
         self.sent_orders.append(order)
 
     async def get_pending_events(self, limit: int = 100) -> list[Any]:
