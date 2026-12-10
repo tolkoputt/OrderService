@@ -21,7 +21,8 @@ class ProcessOutboxEventsUseCase:
         async with self._unit_of_work() as uow:
             events = await uow.outbox.get_pending_events(limit=self._batch_size)
 
-        logger.info("Loaded %d pending Kafka outbox events", len(events))
+        if events:
+            logger.info("Loaded %d pending Kafka outbox events", len(events))
         for event in events:
             try:
                 logger.info("Publishing Kafka outbox event id=%s", event.id)

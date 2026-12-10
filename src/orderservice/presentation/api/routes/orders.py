@@ -69,6 +69,7 @@ async def create_order(
 
 
 @router.get("/api/orders/{order_id}", response_model=OrderResponse)
+@inject
 async def get_order(
     order_id: UUID,
     use_case: Annotated[
