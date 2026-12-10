@@ -8,11 +8,27 @@ def test_app_lifespan_initializes_resources_and_workers() -> None:
     container = Mock()
     container.init_resources = AsyncMock()
     container.shutdown_resources = AsyncMock()
-    workers_started: list[str] = []
+    use_cases = {
+        "outbox": object(),
+        "kafka_ingestion": object(),
+        "inbox": object(),
+        "notifications": object(),
+    }
+    container.process_outbox_events_use_case = AsyncMock(
+        return_value=use_cases["outbox"]
+    )
+    container.store_kafka_message_use_case = AsyncMock(
+        return_value=use_cases["kafka_ingestion"]
+    )
+    container.process_inbox_events_use_case = AsyncMock(return_value=use_cases["inbox"])
+    container.process_pending_notifications_use_case = AsyncMock(
+        return_value=use_cases["notifications"]
+    )
+    worker_use_cases: list[object] = []
 
     async def fake_worker(*, use_case, **kwargs) -> None:
-        del use_case, kwargs
-        workers_started.append("started")
+        del kwargs
+        worker_use_cases.append(use_case)
         await asyncio.Event().wait()
 
     with (
@@ -33,4 +49,8 @@ def test_app_lifespan_initializes_resources_and_workers() -> None:
 
     container.init_resources.assert_awaited_once()
     container.shutdown_resources.assert_awaited_once()
-    assert len(workers_started) == 4
+    assert set(worker_use_cases) == set(use_cases.values())
+    container.process_outbox_events_use_case.assert_awaited_once()
+    container.store_kafka_message_use_case.assert_awaited_once()
+    container.process_inbox_events_use_case.assert_awaited_once()
+    container.process_pending_notifications_use_case.assert_awaited_once()

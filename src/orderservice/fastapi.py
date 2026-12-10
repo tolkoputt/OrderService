@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import cast
 
@@ -20,6 +20,10 @@ from orderservice.presentation.outbox_worker import outbox_worker
 from orderservice.settings import Settings
 
 logger = logging.getLogger(__name__)
+
+
+async def _resolve_async_provider[T](provider: Callable[[], T]) -> T:
+    return await cast(Awaitable[T], provider())
 
 
 async def request_validation_exception_handler(
@@ -60,32 +64,44 @@ def create_app() -> FastAPI:
         del _app
         worker_tasks: list[asyncio.Task[None]] = []
         try:
-            await cast(Awaitable[None], container.init_resources())
+            await _resolve_async_provider(container.init_resources)
             logger.info("Order service infrastructure initialized")
+            outbox_use_case = await _resolve_async_provider(
+                container.process_outbox_events_use_case
+            )
+            kafka_ingestion_use_case = await _resolve_async_provider(
+                container.store_kafka_message_use_case
+            )
+            inbox_use_case = await _resolve_async_provider(
+                container.process_inbox_events_use_case
+            )
+            notification_use_case = await _resolve_async_provider(
+                container.process_pending_notifications_use_case
+            )
             worker_tasks = [
                 asyncio.create_task(
                     outbox_worker(
-                        use_case=container.process_outbox_events_use_case(),
+                        use_case=outbox_use_case,
                         interval_seconds=1.0,
                     ),
                     name="outbox_worker",
                 ),
                 asyncio.create_task(
                     kafka_ingest_worker(
-                        use_case=container.store_kafka_message_use_case(),
+                        use_case=kafka_ingestion_use_case,
                     ),
                     name="kafka_ingest_worker",
                 ),
                 asyncio.create_task(
                     inbox_worker(
-                        use_case=container.process_inbox_events_use_case(),
+                        use_case=inbox_use_case,
                         interval_seconds=1.0,
                     ),
                     name="inbox_worker",
                 ),
                 asyncio.create_task(
                     notification_worker(
-                        use_case=container.process_pending_notifications_use_case(),
+                        use_case=notification_use_case,
                         interval_seconds=5.0,
                     ),
                     name="notification_worker",
@@ -110,7 +126,7 @@ def create_app() -> FastAPI:
             except TimeoutError:
                 logger.error("Timed out while stopping background workers")
             finally:
-                await cast(Awaitable[None], container.shutdown_resources())
+                await _resolve_async_provider(container.shutdown_resources)
                 logger.info("Order service infrastructure shut down")
 
     app = FastAPI(lifespan=lifespan)
